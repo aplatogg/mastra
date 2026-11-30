@@ -1,5 +1,25 @@
 # @mastra/modal
 
+## 0.8.0-alpha.0
+
+### Minor Changes
+
+- Fixed `clone({ idleTimeoutMinutes })` on `ModalSandbox` acting as a hard lifetime, which killed clones that many minutes after start even while a command was running. It now sets Modal's idle timeout. A template `timeoutMs` stays the clone's hard limit, raised to the idle window when shorter; without one, the clone gets Modal's 24-hour maximum so the idle timeout does the teardown. Fixes [#30369](https://github.com/mastra-ai/mastra/issues/30369). ([#30539](https://github.com/mastra-ai/mastra/pull/30539))
+
+  Added an `idleTimeoutMs` option so a sandbox shuts down after a period without activity, while `timeoutMs` stays the hard limit.
+
+  ```typescript
+  const sandbox = new ModalSandbox({
+    timeoutMs: 60 * 60_000,
+    idleTimeoutMs: 5 * 60_000,
+  });
+  ```
+
+### Patch Changes
+
+- Updated dependencies [[`144991c`](https://github.com/mastra-ai/mastra/commit/144991c6ddf6789723787e638e12151ee26ede60), [`cff31fd`](https://github.com/mastra-ai/mastra/commit/cff31fd0a5e5075310629facdabcd3e25f69a707), [`f7bac35`](https://github.com/mastra-ai/mastra/commit/f7bac35ff57636ded41b43f7c73518f0c2672a82), [`2c554a7`](https://github.com/mastra-ai/mastra/commit/2c554a705f5f6a08ee53baae6d580b72e130a5ae), [`c48d6c1`](https://github.com/mastra-ai/mastra/commit/c48d6c11aaf39db49716e95b3daa237e1af0a5d9), [`cff31fd`](https://github.com/mastra-ai/mastra/commit/cff31fd0a5e5075310629facdabcd3e25f69a707), [`cff31fd`](https://github.com/mastra-ai/mastra/commit/cff31fd0a5e5075310629facdabcd3e25f69a707), [`c48d6c1`](https://github.com/mastra-ai/mastra/commit/c48d6c11aaf39db49716e95b3daa237e1af0a5d9), [`df86ee5`](https://github.com/mastra-ai/mastra/commit/df86ee5ed1c05315b3173b0d78a0ab6792fb1af9), [`a76d63d`](https://github.com/mastra-ai/mastra/commit/a76d63d540e22376503f4a5339f22d1bef877fa0), [`b9ffc8f`](https://github.com/mastra-ai/mastra/commit/b9ffc8fc080a0295efa5c0f0769f7046c61a3a4c), [`74968b7`](https://github.com/mastra-ai/mastra/commit/74968b7bd46eddfc04288f64bb93de4bc57617a6), [`b39268a`](https://github.com/mastra-ai/mastra/commit/b39268a638ed767afb1acd914b06beffb9debbaf), [`d060e09`](https://github.com/mastra-ai/mastra/commit/d060e09cb1f457f4528dab752d6725adcf1a2c9a)]:
+  - @mastra/core@1.87.0-alpha.13
+
 ## 0.7.5
 
 ### Patch Changes

@@ -1,5 +1,177 @@
 # @mastra/core
 
+## 1.87.0-alpha.13
+
+### Minor Changes
+
+- Fixed signals sent to a running evented agent not reaching the run when its steps execute in another process. Evented agents with memory now keep these signals in the messages table of their memory storage on Postgres, LibSQL and the in-memory store, so a message or steer sent while the run is working reaches the run's next model call. When every process shares the storage, as with Postgres or a LibSQL file or server, that holds when the call runs in another process. On the in-memory store, signals stay in one process. The run needs a thread and a `resourceId`. A signal the run never took becomes the thread's next turn. A transient signal of these runs waits as a row of the messages table under the reserved thread ID `mastra-queue:pending:<threadId>`, and under `mastra-queue:taken:<threadId>` once a run takes it, with no resource ID, until the run that takes it ends, and is then deleted; no message read by thread or resource returns it, and it is never saved as a message. ([#31481](https://github.com/mastra-ai/mastra/pull/31481))
+
+  A run with `readOnly` memory, or a run started with `prepare()`, keeps its signals in the process that started it.
+
+  **`sendSignal` resolves `accepted` after the signal is stored**
+
+  For these agents, `accepted` resolves once the signal is saved, so a resolved `deliver` means the run will see it. A signal sent to a running run, or one that joined a run being woken, rejects `accepted` when it cannot be saved. A signal sent while a `stream()` call is starting its run waits in the sending process and is saved for the run when the run registers, before its first model call. If that save fails after `accepted` resolved, the signal stays in the sending process, and the end of that run saves it and starts the thread's next turn with it. If that save fails too, the signal waits in the sending process for the thread's next run in that process.
+
+  **`cancelQueuedMessages` now returns a promise**
+
+  `Agent.cancelQueuedMessages` now returns a promise, for every agent. It resolves with the IDs this process cancelled, including ones it deleted from memory storage when it knows the thread's store: this process started the thread's current run and that run hasn't ended, or the agent's memory is a fixed instance and this process knows the thread's run keeps its signals in storage. Other processes cancel matching input when they get the request, and those IDs are not in the result. A signal a run already took stays delivered. Code that reads its result without `await` has to add one.
+
+  Before:
+
+  ```ts
+  const { cancelledSignalIds } = agent.cancelQueuedMessages({ resourceId, threadId, signalIds: [signal.id] });
+  ```
+
+  After:
+
+  ```ts
+  const { cancelledSignalIds } = await agent.cancelQueuedMessages({ resourceId, threadId, signalIds: [signal.id] });
+  ```
+
+  A warning is logged once when the pubsub reaches other processes and an evented agent's signals stay in one process, with the reason: the run has no memory, thread or `resourceId`, the memory storage does not keep pending signals, or it keeps them in this process only.
+
+- Added `requireExpectedVersion` to `Knowledge.createTools()`. When it's set, the `knowledge_page` tool refuses to edit, move, merge or delete a page unless the call passes `expectedVersion`, instead of using the version the tool just read. Use it for agents that write without a person watching, so a write planned from an older read can't overwrite a newer change. Creating a page doesn't need a version. It's off by default. ([#31402](https://github.com/mastra-ai/mastra/pull/31402))
+
+  ```ts
+  const tools = knowledge.createTools({
+    read: true,
+    write: true,
+    principals: ['agent:curator'],
+    requireExpectedVersion: true,
+  });
+  ```
+
+- Added pending agent signals to the memory storage domain for storage adapter authors. A memory store that sets `supportsPendingSignals` keeps a signal sent to a thread as a row of its messages table under reserved thread IDs until a run of the thread saves it with the run's messages, and the row then becomes a normal message of the thread. A transient signal is never saved: its row is deleted when the run that took it ends. `pendingQueueThreadId`, `takenQueueThreadId`, `isQueueThreadId` and `assertNotQueueThreadId` from `@mastra/core/storage` build and check those IDs; adapters reject thread IDs that start with `QUEUE_THREAD_PREFIX`. The in-memory store supports it. Other adapters are unchanged, and the new methods throw on them. These methods and flags are experimental, and their contract may change in a minor release. ([#31481](https://github.com/mastra-ai/mastra/pull/31481))
+
+  ```ts
+  import { isTransientSignalMessage } from '@mastra/core/agent';
+
+  const memory = await storage.getStore('memory');
+  if (memory?.supportsPendingSignals) {
+    await memory.setSignalRun({ threadId, runId });
+    await memory.enqueuePendingSignal({ message: signal.toDBMessage({ threadId, resourceId }), toRunId: runId });
+    const signals = await memory.claimPendingSignals({ threadId, runId, consumedIds: [] });
+    // The run saves the signals it delivered with its messages, except transient ones; the save moves each row into the thread.
+    await memory.saveMessages({ messages: signals.filter(s => !isTransientSignalMessage(s)) });
+    // The close deletes the consumed rows still taken, here the transient signals.
+    await memory.closeSignalRun({ threadId, runId, consumedIds: signals.map(s => s.id) });
+  }
+  ```
+
+  `pendingSignalsSharedAcrossProcesses` tells whether every process of a deployment sees the same rows; it is false for the in-memory store.
+
+- Fixed an evented workflow run's suspend cleanup deleting a record it did not write. A run whose `shouldPersistSnapshot` declines its suspended snapshot deletes the temporary record it stored while running. It used to delete whatever was stored under the run ID, so a cancellation that landed while the run was suspending, or a newer execution that stored the same run ID, was lost. The record is now deleted only while it is still running and is still the one this execution stored, checked atomically with the delete. Storage adapters can opt in to the new optional `expectedStatus` and `expectedGuardedOnlySnapshotId` guards on `deleteWorkflowRunById` by returning `true` from `supportsGuardedRunDeletes()` (in-memory, Postgres and LibSQL do); `deleteWorkflowRunById` still resolves to `void`. On other adapters the record is kept. ([#31036](https://github.com/mastra-ai/mastra/pull/31036))
+
+  ```ts
+  // Inside a custom WorkflowsStorage adapter
+  supportsGuardedRunDeletes(): boolean {
+    return true;
+  }
+
+  // Deletes the run only while it is stored as running and carries the given id
+  await store.deleteWorkflowRunById({
+    runId,
+    workflowName,
+    expectedStatus: 'running',
+    expectedGuardedOnlySnapshotId: guardedOnlySnapshotId,
+  });
+  ```
+
+- Added the official Mastra Agent Skills to the built-in MCP server. Coding agents connected to `/api/mcp` that support the MCP Skills extension can load the `mastra` and `mastra-factory` skills, so they work from current Mastra APIs without installing anything. Serving them needs a version of `@mastra/mcp` with skills support. With an older one, the endpoint works as before without them. To turn them off: ([#31661](https://github.com/mastra-ai/mastra/pull/31661))
+
+  ```ts
+  export const mastra = new Mastra({
+    server: { mcp: { skills: false } },
+  });
+  ```
+
+- Added configurable step budgets for AgentController sessions. Set `maxSteps` on the controller to apply the same limit to initial runs and resumed continuations. ([#31741](https://github.com/mastra-ai/mastra/pull/31741))
+
+  ```typescript
+  const controller = new AgentController({
+    id: 'assistant-controller',
+    agent,
+    maxSteps: 100,
+    modes,
+  });
+  ```
+
+  The default remains 1,000 steps.
+
+- Added `TimeSignalProvider`, which keeps the current time in an agent's context as a `<current-time>` state signal. The model knows the time without a tool call, to the precision you choose. ([#31302](https://github.com/mastra-ai/mastra/pull/31302))
+
+  ```ts
+  import { TimeSignalProvider } from '@mastra/core/signals';
+
+  const agent = new Agent({
+    // ...
+    memory,
+    signals: [new TimeSignalProvider({ timeZones: ['UTC', 'America/New_York'] })],
+  });
+  ```
+
+  The clock is read at each model step. The model gets one full `<current-time>` snapshot with one line per zone, then a short `<current-time-update>` delta each time the interval (15 minutes by default) moves on in any zone:
+
+  ```xml
+  <current-time>
+  UTC: Tuesday, November 24, 2026 at 8:15 AM UTC
+  America/New_York: Tuesday, November 24, 2026 at 3:15 AM EST
+  </current-time>
+  <current-time-update changed="time">
+  UTC: 8:30 AM UTC
+  America/New_York: 3:30 AM EST
+  </current-time-update>
+  ```
+
+  A zone whose local date rolls over shows its full date in that delta. When the snapshot leaves the context, a fresh snapshot is appended and later deltas build on it. Intervals align to wall-clock boundaries by default. No timers run and idle threads are never woken. Each update stays in the context. A long run at `'minute'` that takes a step every minute carries one short delta per minute, however many zones it reports. A run that takes fewer steps carries fewer deltas. Requires agent memory. An agent takes one `TimeSignalProvider`; pass every zone in `timeZones`.
+
+### Patch Changes
+
+- Fixed the browser context breaking the prompt cache after every restart. The browser system message used to include the browser session ID, which changes each time the process starts, so the next request sent different system text and the provider cache after it was lost. When the agent runs in a memory thread, the session ID now appears in the `<state type="browser">` update instead, which changes only when the browser does. When the browser closes or loses its session ID, the update says the ID is no longer available. Agents without memory, and calls that name no thread, keep it in the system message. The CDP WebSocket URL of CLI providers stays in the system message, because it can carry credentials and state updates are stored on the thread. ([#31889](https://github.com/mastra-ai/mastra/pull/31889))
+
+- Fixed durable agents failing to resume a call-time `toolsets` tool whose name is reformatted for execution. Tool names containing characters outside `[a-zA-Z0-9_-]` — for example `tickets.lookup-ticket` — are renamed when tools are offered to the model, but a resumed run compared the persisted raw names against those renamed execution keys and failed with `DURABLE_AGENT_TOOLSETS_UNAVAILABLE`, even when the tool was registered on the worker. Recovery now identifies the tool by the raw name it was registered under, recorded before formatting, in both the fresh-worker rebuild and the cross-process rebuild. ([#31887](https://github.com/mastra-ai/mastra/pull/31887))
+
+  Because formatting is many-to-one (`tickets.lookup-ticket` and `tickets/lookup-ticket` both become `tickets_lookup-ticket`), this also keeps a mismatched tool from standing in for the persisted one: a resumed run accepts the exact registered tool and still rejects one that merely formats to the same key. Persisted toolset names and the error diagnostic stay raw, so existing snapshots keep working and a tool genuinely missing from the worker still fails loudly.
+
+  Fixes #31272.
+
+- Fixed memory growth from workflow runs that suspend and are never resumed (default and evented engines). Once a run's suspension is saved to storage and nothing in the process is watching it, the workflow stops holding it. While your code still holds the run, `createRun({ runId })` returns that same run, so watchers and `cancel()` keep working across handles; once nothing holds it, `createRun({ runId })` rebuilds it from the saved snapshot, in the same process or a new one, and keeps the stored `resourceId` when you pass none. ([#31036](https://github.com/mastra-ai/mastra/pull/31036))
+  On runtimes without `WeakRef` or `FinalizationRegistry` (such as Cloudflare Workers with a compatibility date before 2025-05-05), suspended runs stay held as before.
+
+- Improved steering of evented agents whose steps run in another process, such as a worker. A message sent to a running agent now also cuts short a model request that has produced only reasoning so far when that request runs in another process, so the agent asks again with the message right away instead of after the request finishes. ([#31481](https://github.com/mastra-ai/mastra/pull/31481))
+
+  This applies when the agent is evented, has memory whose storage shares pending signals across processes (Postgres or LibSQL on a shared database), the run has a thread and a `resourceId`, and the pubsub reaches the process running the request.
+
+- Fixed workflows re-running a step that had already successfully resumed inside a parallel or conditional entry. Resuming such a step returned the block's result straight out of the entry handler, so the block never stored the checkpoint that marks it finished. A process that died before the next entry started then left a checkpoint where the block still looked in-flight, and restarting the run replayed it — picking a branch again, or re-running the parallel arms that had already completed. Both resume paths now fall through to the same completion tail as every other entry, and a resume with no `resumeData` (e.g. `run.resume({ step })`) records the resumed step's start, so its completion checkpoint is stored too. Payload-free resumes also keep and restore the step's original suspend data across a crash, and a nested workflow that hands back without resume data still publishes its parent block's completion. Fresh-step, foreach and nested re-entry behavior are unchanged. ([#31883](https://github.com/mastra-ai/mastra/pull/31883))
+
+  Fixes #31873.
+
+- Fixed thread subscribers that reopen after a run failed learning only that it failed, not why. With `withRunStatus`, the error the run ended with now comes right before its `failed` outcome, as the live stream sent it, even once the run's unsaved output has been trimmed, so an app that lost its connection meanwhile (for example a phone switching networks) can show why the reply failed. The run's other unsaved output still does not replay, and a subscriber that already received the error does not get it twice. ([#31874](https://github.com/mastra-ai/mastra/pull/31874))
+
+- Fixed `.map()` losing its return type in workflows. A function passed to `.map()` now sets the input type of the next step, so TypeScript reports an error when that step expects a different shape. Synchronous mapping functions are now accepted too. `.dowhile()`, `.dountil()` and `.foreach()` now check the previous output the same way `.then()` does (the previous output must satisfy the step's input); they used to check the reverse, which rejected steps with optional input fields. ([#31737](https://github.com/mastra-ai/mastra/pull/31737))
+
+  ```ts
+  workflow
+    .map(async ({ inputData }) => ({ wrong: inputData.value }))
+    // Before: compiled. Now: type error, the step expects { name: string }
+    .then(stepNeedingName);
+  ```
+
+  Chains that compiled only because `.map()` returned `any` now fail type checking; return the shape the next step expects. The check uses the next step's parsed schema type, so a field with a Zod `.default()` counts as required: return it from the mapper, or drop the schema default. Object-form mappings (`.map({ key: { step, path } })`) still produce `any`.
+
+  Because loops now check the same direction as `.then()`, a loop step that needs fields the previous step does not produce is rejected even without `.map()`. These chains used to compile and then failed input validation at runtime:
+
+  ```ts
+  workflow
+    .then(producesName) // outputs { name: string }
+    // Before: compiled, failed at runtime. Now: type error, the step expects { name: string; age: number }
+    .dountil(needsNameAndAge, async () => true);
+  ```
+
+  A `.map()` function's `requestContext` is now typed from the workflow's `requestContextSchema`, so reading a key the schema does not declare is a type error. `.agent('agent-id')` now checks the previous output against `{ prompt: string }`, like `.agent(agent)` already did.
+
+  Fixes #6751
+
 ## 1.87.0-alpha.12
 
 ### Minor Changes

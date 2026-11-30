@@ -1,5 +1,26 @@
 # @mastra/server
 
+## 1.87.0-alpha.13
+
+### Minor Changes
+
+- Added the official Mastra Agent Skills to the built-in MCP server. Coding agents connected to `/api/mcp` that support the MCP Skills extension can load the `mastra` and `mastra-factory` skills, so they work from current Mastra APIs without installing anything. Serving them needs a version of `@mastra/mcp` with skills support. With an older one, the endpoint works as before without them. To turn them off: ([#31661](https://github.com/mastra-ai/mastra/pull/31661))
+
+  ```ts
+  export const mastra = new Mastra({
+    server: { mcp: { skills: false } },
+  });
+  ```
+
+### Patch Changes
+
+- Fixed the route that cancels pending thread signals so it returns every cancelled id once the cancellation finished, including signals evented agents keep in their memory storage, and reports a failed cancellation as an error. ([#31481](https://github.com/mastra-ai/mastra/pull/31481))
+
+- Updated dependencies [[`144991c`](https://github.com/mastra-ai/mastra/commit/144991c6ddf6789723787e638e12151ee26ede60), [`a76d63d`](https://github.com/mastra-ai/mastra/commit/a76d63d540e22376503f4a5339f22d1bef877fa0), [`cff31fd`](https://github.com/mastra-ai/mastra/commit/cff31fd0a5e5075310629facdabcd3e25f69a707), [`f7bac35`](https://github.com/mastra-ai/mastra/commit/f7bac35ff57636ded41b43f7c73518f0c2672a82), [`2c554a7`](https://github.com/mastra-ai/mastra/commit/2c554a705f5f6a08ee53baae6d580b72e130a5ae), [`c48d6c1`](https://github.com/mastra-ai/mastra/commit/c48d6c11aaf39db49716e95b3daa237e1af0a5d9), [`cff31fd`](https://github.com/mastra-ai/mastra/commit/cff31fd0a5e5075310629facdabcd3e25f69a707), [`cff31fd`](https://github.com/mastra-ai/mastra/commit/cff31fd0a5e5075310629facdabcd3e25f69a707), [`c48d6c1`](https://github.com/mastra-ai/mastra/commit/c48d6c11aaf39db49716e95b3daa237e1af0a5d9), [`df86ee5`](https://github.com/mastra-ai/mastra/commit/df86ee5ed1c05315b3173b0d78a0ab6792fb1af9), [`a76d63d`](https://github.com/mastra-ai/mastra/commit/a76d63d540e22376503f4a5339f22d1bef877fa0), [`b9ffc8f`](https://github.com/mastra-ai/mastra/commit/b9ffc8fc080a0295efa5c0f0769f7046c61a3a4c), [`74968b7`](https://github.com/mastra-ai/mastra/commit/74968b7bd46eddfc04288f64bb93de4bc57617a6), [`b39268a`](https://github.com/mastra-ai/mastra/commit/b39268a638ed767afb1acd914b06beffb9debbaf), [`d060e09`](https://github.com/mastra-ai/mastra/commit/d060e09cb1f457f4528dab752d6725adcf1a2c9a)]:
+  - @mastra/core@1.87.0-alpha.13
+  - @mastra/mcp@2.12.0-alpha.2
+  - @mastra/mcp-apps-components@0.3.0
+
 ## 1.87.0-alpha.12
 
 ### Minor Changes

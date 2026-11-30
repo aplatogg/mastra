@@ -1,5 +1,16 @@
 # @mastra/memory
 
+## 1.42.0-alpha.4
+
+### Patch Changes
+
+- Observational memory now names the end of its stable context for model adapters that cache prompts. On each model call it sets `providerOptions.mastra.cacheBoundary: true` on the last observation chunk it rendered. A system instruction that only looks like a chunk never gets the flag. The flag is set on that call's prompt only: it is never stored with messages, the memory record or the thread, and provider adapters never send `providerOptions.mastra`. Chat Completions endpoints get no flag, so their requests are unchanged. ([#31877](https://github.com/mastra-ai/mastra/pull/31877))
+
+- Fixed observational memory throwing `observation.bufferTokens must be > 0, got 0` when `observation.messageTokens` is set to a very small value such as `2`. The default fractional `bufferTokens` now always resolves to at least 1 token and stays below `messageTokens`. With `messageTokens: 1` and async buffering enabled, the error now names `messageTokens`, gives the minimum of 2, and suggests `bufferTokens: false` for smaller values. ([#31943](https://github.com/mastra-ai/mastra/pull/31943))
+
+- Updated dependencies [[`144991c`](https://github.com/mastra-ai/mastra/commit/144991c6ddf6789723787e638e12151ee26ede60), [`cff31fd`](https://github.com/mastra-ai/mastra/commit/cff31fd0a5e5075310629facdabcd3e25f69a707), [`f7bac35`](https://github.com/mastra-ai/mastra/commit/f7bac35ff57636ded41b43f7c73518f0c2672a82), [`2c554a7`](https://github.com/mastra-ai/mastra/commit/2c554a705f5f6a08ee53baae6d580b72e130a5ae), [`c48d6c1`](https://github.com/mastra-ai/mastra/commit/c48d6c11aaf39db49716e95b3daa237e1af0a5d9), [`cff31fd`](https://github.com/mastra-ai/mastra/commit/cff31fd0a5e5075310629facdabcd3e25f69a707), [`cff31fd`](https://github.com/mastra-ai/mastra/commit/cff31fd0a5e5075310629facdabcd3e25f69a707), [`c48d6c1`](https://github.com/mastra-ai/mastra/commit/c48d6c11aaf39db49716e95b3daa237e1af0a5d9), [`df86ee5`](https://github.com/mastra-ai/mastra/commit/df86ee5ed1c05315b3173b0d78a0ab6792fb1af9), [`a76d63d`](https://github.com/mastra-ai/mastra/commit/a76d63d540e22376503f4a5339f22d1bef877fa0), [`b9ffc8f`](https://github.com/mastra-ai/mastra/commit/b9ffc8fc080a0295efa5c0f0769f7046c61a3a4c), [`74968b7`](https://github.com/mastra-ai/mastra/commit/74968b7bd46eddfc04288f64bb93de4bc57617a6), [`b39268a`](https://github.com/mastra-ai/mastra/commit/b39268a638ed767afb1acd914b06beffb9debbaf), [`d060e09`](https://github.com/mastra-ai/mastra/commit/d060e09cb1f457f4528dab752d6725adcf1a2c9a)]:
+  - @mastra/core@1.87.0-alpha.13
+
 ## 1.42.0-alpha.3
 
 ### Patch Changes
