@@ -20,6 +20,12 @@ export interface SkillEditorProps {
   onDiscard?: () => void;
   /** Badges, actions and notices drawn between the description and the instructions. */
   notices?: ReactNode;
+  /** Unsaved changes the host tracks itself, such as fields drawn as `children`. */
+  dirty?: boolean;
+  /** Why the changes can't be saved yet. Shown in the save bar, and Save stays disabled. */
+  problem?: string;
+  /** Host-owned fields drawn after the instructions. */
+  children?: ReactNode;
 }
 
 /** Factory's skill editor: inline description and instructions, and a save bar once they change. */
@@ -33,6 +39,9 @@ export function SkillEditor({
   onSave,
   onDiscard,
   notices,
+  dirty = false,
+  problem,
+  children,
 }: SkillEditorProps) {
   const disabled = saving || busy;
   return (
@@ -47,9 +56,11 @@ export function SkillEditor({
         notices={notices}
       />
 
-      {!readOnly && edits.changed && (
+      {children}
+
+      {!readOnly && (edits.changed || dirty) && (
         <SkillSaveBar
-          status={status}
+          status={problem ?? status}
           notices={
             error && (
               <Notice variant="destructive" role="alert">
@@ -73,7 +84,7 @@ export function SkillEditor({
             size="sm"
             variant="primary"
             onClick={() => onSave({ description: edits.description, instructions: edits.instructions })}
-            disabled={disabled}
+            disabled={disabled || problem !== undefined}
             loading={saving}
           >
             Save
